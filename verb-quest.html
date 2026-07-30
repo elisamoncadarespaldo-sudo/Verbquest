@@ -1,0 +1,872 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Verb Quest — Aventura de Verbos Irregulares</title>
+<style>
+  /* =====================================================
+     TOKENS DE DISEÑO
+  ===================================================== */
+  :root{
+    --bg-deep:      #180E33;
+    --bg-panel:     #241751;
+    --bg-panel-2:   #2E1E63;
+    --accent-teal:  #2DD9C6;
+    --accent-pink:  #FF4D8D;
+    --accent-yellow:#FFCB3D;
+    --accent-violet:#8B6BFF;
+    --text-main:    #F4F1FF;
+    --text-dim:     #B9AEDD;
+    --danger:       #FF5C5C;
+    --ok:           #45E08C;
+    --radius-lg: 22px;
+    --radius-md: 14px;
+    --font-display: "Arial Black", "Arial Bold", Impact, sans-serif;
+    --font-body: -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  }
+
+  *{ box-sizing:border-box; -webkit-tap-highlight-color: transparent; }
+  html,body{ height:100%; }
+  body{
+    margin:0;
+    min-height:100vh;
+    background:
+      radial-gradient(circle at 15% 10%, rgba(139,107,255,0.35), transparent 40%),
+      radial-gradient(circle at 85% 85%, rgba(45,217,198,0.25), transparent 45%),
+      var(--bg-deep);
+    font-family: var(--font-body);
+    color: var(--text-main);
+    display:flex;
+    align-items:flex-start;
+    justify-content:center;
+    padding: 18px 12px 40px;
+  }
+
+  .app{
+    width:100%;
+    max-width: 480px;
+    display:flex;
+    flex-direction:column;
+    gap:16px;
+  }
+
+  /* =====================================================
+     ENCABEZADO / MAPA DE NIVELES (elemento firma)
+  ===================================================== */
+  .topbar{
+    background: linear-gradient(160deg, var(--bg-panel), var(--bg-panel-2));
+    border-radius: var(--radius-lg);
+    padding: 16px 18px;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.35);
+    border: 2px solid rgba(255,255,255,0.06);
+  }
+
+  .title-row{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    margin-bottom: 10px;
+  }
+  .title-row h1{
+    font-family: var(--font-display);
+    font-size: 1.25rem;
+    letter-spacing: 0.5px;
+    margin:0;
+    color: var(--accent-yellow);
+    text-shadow: 0 2px 0 rgba(0,0,0,0.4);
+  }
+  .lives{
+    font-size: 1.1rem;
+    letter-spacing: 3px;
+    display:flex;
+    gap:2px;
+  }
+  .life{ transition: transform .25s ease, opacity .25s ease; }
+  .life.lost{ opacity:0.18; transform: scale(0.6) rotate(15deg); }
+
+  /* ruta de planetas / niveles */
+  .planet-path{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:6px;
+    margin: 6px 0 12px;
+  }
+  .planet-line{
+    flex:1;
+    height:4px;
+    border-radius: 4px;
+    background: rgba(255,255,255,0.08);
+  }
+  .planet-line.filled{ background: var(--accent-teal); }
+  .planet{
+    width:38px; height:38px;
+    border-radius:50%;
+    display:flex; align-items:center; justify-content:center;
+    font-size: 1.05rem;
+    flex-shrink:0;
+    background: rgba(255,255,255,0.06);
+    border: 2px solid rgba(255,255,255,0.12);
+    color: var(--text-dim);
+    transition: all .3s ease;
+  }
+  .planet.active{
+    background: radial-gradient(circle at 30% 30%, var(--accent-yellow), #d68a00);
+    color: #3a2400;
+    border-color: var(--accent-yellow);
+    box-shadow: 0 0 0 6px rgba(255,203,61,0.18);
+    transform: scale(1.08);
+  }
+  .planet.done{
+    background: radial-gradient(circle at 30% 30%, var(--accent-teal), #0d8f80);
+    color:#04211d;
+    border-color: var(--accent-teal);
+  }
+
+  /* barra de XP */
+  .xp-wrap{
+    display:flex; flex-direction:column; gap:4px;
+  }
+  .xp-label{
+    display:flex; justify-content:space-between;
+    font-size: 0.75rem;
+    color: var(--text-dim);
+    font-weight:600;
+  }
+  .xp-bar{
+    position:relative;
+    height:16px;
+    border-radius: 999px;
+    background: rgba(0,0,0,0.35);
+    overflow:hidden;
+    border: 1px solid rgba(255,255,255,0.08);
+  }
+  .xp-fill{
+    height:100%;
+    border-radius:999px;
+    background: linear-gradient(90deg, var(--accent-pink), var(--accent-violet), var(--accent-teal));
+    background-size: 200% 100%;
+    animation: flow 3s linear infinite;
+    width:0%;
+    transition: width .5s cubic-bezier(.2,.9,.3,1.2);
+  }
+  @keyframes flow{
+    0%{ background-position: 0% 0; }
+    100%{ background-position: 200% 0; }
+  }
+
+  .streak-badge{
+    margin-top:8px;
+    display:inline-flex;
+    align-items:center;
+    gap:6px;
+    font-size:0.85rem;
+    font-weight:700;
+    color: var(--accent-yellow);
+    opacity: 0.9;
+  }
+
+  /* =====================================================
+     TARJETA PRINCIPAL DE JUEGO
+  ===================================================== */
+  .card{
+    background: var(--bg-panel);
+    border-radius: var(--radius-lg);
+    padding: 22px 20px 24px;
+    box-shadow: 0 14px 34px rgba(0,0,0,0.4);
+    border: 2px solid rgba(255,255,255,0.06);
+    min-height: 340px;
+    display:flex;
+    flex-direction:column;
+    justify-content:center;
+    gap:16px;
+    position:relative;
+    overflow:hidden;
+  }
+
+  /* PANTALLA INICIO */
+  .screen{ display:none; flex-direction:column; gap:16px; text-align:center; }
+  .screen.visible{ display:flex; }
+
+  .hero-emoji{ font-size: 3.4rem; line-height:1; }
+  .screen h2{
+    font-family: var(--font-display);
+    font-size: 1.4rem;
+    margin: 4px 0 0;
+    color: var(--text-main);
+  }
+  .screen p{
+    color: var(--text-dim);
+    font-size: 0.95rem;
+    line-height:1.5;
+    margin:0;
+  }
+
+  .btn{
+    border:none;
+    cursor:pointer;
+    font-family: var(--font-display);
+    font-size: 1rem;
+    letter-spacing: 0.5px;
+    color:#180E33;
+    background: var(--accent-yellow);
+    padding: 14px 20px;
+    border-radius: var(--radius-md);
+    box-shadow: 0 6px 0 #b98600, 0 10px 20px rgba(0,0,0,0.35);
+    transition: transform .12s ease, box-shadow .12s ease;
+  }
+  .btn:active{ transform: translateY(4px); box-shadow: 0 2px 0 #b98600, 0 6px 12px rgba(0,0,0,0.3); }
+  .btn.secondary{
+    background: transparent;
+    color: var(--text-main);
+    border: 2px solid rgba(255,255,255,0.25);
+    box-shadow:none;
+  }
+  .btn.secondary:active{ transform: translateY(2px); }
+  .btn-row{ display:flex; gap:10px; flex-wrap:wrap; justify-content:center; }
+
+  /* PANTALLA DE JUEGO */
+  .q-meta{
+    display:flex;
+    justify-content:space-between;
+    font-size:0.75rem;
+    color: var(--text-dim);
+    text-transform:uppercase;
+    letter-spacing: 1px;
+    font-weight:700;
+  }
+
+  .verb-box{
+    background: linear-gradient(160deg, var(--bg-panel-2), var(--bg-panel));
+    border-radius: var(--radius-md);
+    padding: 20px 16px;
+    text-align:center;
+    border: 2px dashed rgba(255,255,255,0.15);
+  }
+  .verb-base{
+    font-family: var(--font-display);
+    font-size: 2rem;
+    color: var(--accent-teal);
+  }
+  .verb-meaning{
+    margin-top:6px;
+    font-size:0.95rem;
+    color: var(--text-dim);
+  }
+  .verb-hint{
+    margin-top:10px;
+    font-size:0.8rem;
+    color: var(--accent-yellow);
+  }
+
+  .answer-zone{ display:flex; flex-direction:column; gap:10px; }
+
+  input[type="text"]{
+    width:100%;
+    padding: 14px 14px;
+    font-size:1.05rem;
+    border-radius: var(--radius-md);
+    border: 2px solid rgba(255,255,255,0.15);
+    background: rgba(255,255,255,0.05);
+    color: var(--text-main);
+    outline:none;
+    font-family: var(--font-body);
+  }
+  input[type="text"]:focus{
+    border-color: var(--accent-teal);
+    box-shadow: 0 0 0 3px rgba(45,217,198,0.25);
+  }
+  input[type="text"]::placeholder{ color: rgba(244,241,255,0.35); }
+
+  .options{ display:flex; flex-direction:column; gap:10px; }
+  .option-btn{
+    text-align:left;
+    padding: 13px 16px;
+    border-radius: var(--radius-md);
+    border: 2px solid rgba(255,255,255,0.15);
+    background: rgba(255,255,255,0.05);
+    color: var(--text-main);
+    font-size: 1rem;
+    cursor:pointer;
+    transition: all .15s ease;
+    font-family: var(--font-body);
+  }
+  .option-btn:hover{ border-color: var(--accent-teal); }
+  .option-btn.correct{ background: rgba(69,224,140,0.18); border-color: var(--ok); }
+  .option-btn.wrong{ background: rgba(255,92,92,0.18); border-color: var(--danger); }
+  .option-btn:disabled{ cursor:default; opacity:0.85; }
+
+  .feedback{
+    min-height: 26px;
+    font-weight:700;
+    font-size: 0.95rem;
+    text-align:center;
+    border-radius: 10px;
+    padding: 8px 10px;
+    display:none;
+  }
+  .feedback.show{ display:block; }
+  .feedback.ok{ background: rgba(69,224,140,0.15); color: var(--ok); }
+  .feedback.bad{ background: rgba(255,92,92,0.15); color: var(--danger); }
+
+  /* PANTALLA RESUMEN DE NIVEL / FINAL */
+  .badge-row{
+    display:flex; flex-wrap:wrap; gap:8px; justify-content:center;
+  }
+  .badge-chip{
+    background: var(--bg-panel-2);
+    border: 1px solid rgba(255,255,255,0.15);
+    padding: 8px 12px;
+    border-radius: 999px;
+    font-size: 0.8rem;
+    font-weight:700;
+  }
+  .review-list{
+    text-align:left;
+    background: rgba(0,0,0,0.2);
+    border-radius: var(--radius-md);
+    padding: 12px 14px;
+    font-size:0.9rem;
+    color: var(--text-dim);
+    max-height: 160px;
+    overflow-y:auto;
+  }
+  .review-list div{ padding:4px 0; border-bottom:1px dashed rgba(255,255,255,0.08); }
+  .review-list div:last-child{ border-bottom:none; }
+  .stat-grid{
+    display:grid;
+    grid-template-columns: 1fr 1fr;
+    gap:10px;
+  }
+  .stat-box{
+    background: rgba(255,255,255,0.05);
+    border-radius: var(--radius-md);
+    padding: 12px;
+  }
+  .stat-box .num{ font-family: var(--font-display); font-size:1.3rem; color: var(--accent-yellow); }
+  .stat-box .lbl{ font-size:0.7rem; color: var(--text-dim); text-transform:uppercase; letter-spacing:0.5px; }
+
+  footer.hint{
+    text-align:center;
+    font-size: 0.72rem;
+    color: rgba(185,174,221,0.6);
+  }
+
+  @media (max-width: 380px){
+    .verb-base{ font-size: 1.6rem; }
+    .title-row h1{ font-size: 1.05rem; }
+  }
+
+  @media (min-width: 640px){
+    .app{ max-width: 540px; }
+    .card{ padding: 30px 34px; }
+  }
+
+  .shake{ animation: shake .4s ease; }
+  @keyframes shake{
+    10%,90%{ transform: translateX(-2px); }
+    20%,80%{ transform: translateX(4px); }
+    30%,50%,70%{ transform: translateX(-8px); }
+    40%,60%{ transform: translateX(8px); }
+  }
+  .pop{ animation: pop .35s ease; }
+  @keyframes pop{
+    0%{ transform: scale(1); }
+    50%{ transform: scale(1.06); }
+    100%{ transform: scale(1); }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <div class="topbar">
+    <div class="title-row">
+      <h1>🚀 VERB QUEST</h1>
+      <div class="lives" id="livesDisplay"></div>
+    </div>
+
+    <div class="planet-path" id="planetPath"></div>
+
+    <div class="xp-wrap">
+      <div class="xp-label">
+        <span>XP</span>
+        <span id="xpText">0</span>
+      </div>
+      <div class="xp-bar"><div class="xp-fill" id="xpFill"></div></div>
+    </div>
+    <div class="streak-badge" id="streakBadge" style="visibility:hidden;">🔥 Racha: 0</div>
+  </div>
+
+  <div class="card">
+
+    <!-- PANTALLA DE INICIO -->
+    <div class="screen visible" id="screen-start">
+      <div class="hero-emoji">🧭📖</div>
+      <h2>Verb Quest: Past Participles</h2>
+      <p>Viaja de planeta en planeta dominando los verbos irregulares en inglés.
+      Responde su forma de <b>participio pasado</b>, gana XP, mantén tu racha
+      y desbloquea nuevos niveles. ¡Tienes 3 vidas, úsalas con sabiduría! ❤️❤️❤️</p>
+      <div class="btn-row">
+        <button class="btn" id="btnStart">Empezar aventura ▶</button>
+      </div>
+    </div>
+
+    <!-- PANTALLA DE JUEGO -->
+    <div class="screen" id="screen-game">
+      <div class="q-meta">
+        <span id="levelLabel">Nivel 1</span>
+        <span id="qCounter">Pregunta 1/5</span>
+      </div>
+
+      <div class="verb-box">
+        <div class="verb-base" id="verbBase">go</div>
+        <div class="verb-meaning" id="verbMeaning">ir</div>
+        <div class="verb-hint">Escribe el <b>participio pasado</b> 👉</div>
+      </div>
+
+      <div class="answer-zone" id="answerZone"></div>
+
+      <div class="feedback" id="feedback"></div>
+    </div>
+
+    <!-- PANTALLA FIN DE NIVEL -->
+    <div class="screen" id="screen-levelend">
+      <div class="hero-emoji" id="levelEndEmoji">🎉</div>
+      <h2 id="levelEndTitle">¡Nivel superado!</h2>
+      <p id="levelEndText">Ganaste suficiente XP para continuar.</p>
+      <div class="badge-row" id="levelEndBadges"></div>
+      <div class="btn-row">
+        <button class="btn" id="btnNextLevel">Continuar ▶</button>
+      </div>
+    </div>
+
+    <!-- PANTALLA FINAL -->
+    <div class="screen" id="screen-final">
+      <div class="hero-emoji">🏁</div>
+      <h2 id="finalTitle">¡Aventura completada!</h2>
+      <div class="stat-grid">
+        <div class="stat-box"><div class="num" id="finalXp">0</div><div class="lbl">XP total</div></div>
+        <div class="stat-box"><div class="num" id="finalLevel">1</div><div class="lbl">Nivel alcanzado</div></div>
+      </div>
+      <div class="badge-row" id="finalBadges"></div>
+      <div id="reviewWrap">
+        <p style="margin-bottom:6px;"><b>Verbos para repasar 📚</b></p>
+        <div class="review-list" id="reviewList"></div>
+      </div>
+      <div class="btn-row">
+        <button class="btn" id="btnRestart">Jugar de nuevo 🔁</button>
+      </div>
+    </div>
+
+  </div>
+
+  <footer class="hint">Hecho para practicar inglés A1–A2 · Sin conexión a internet</footer>
+</div>
+
+<script>
+/* =====================================================================
+   VOCABULARIO — fácil de editar por un docente sin experiencia técnica.
+   Cada objeto: { base, participio, significado, nivel }
+   "nivel" agrupa los verbos en 1, 2 o 3 (de más fácil a más difícil).
+   Puedes añadir, quitar o cambiar verbos aquí sin tocar el resto del código.
+===================================================================== */
+const VERBOS = [
+  // ---- NIVEL 1 ----
+  { base: "go",    participio: "gone",    significado: "ir",       nivel: 1 },
+  { base: "eat",   participio: "eaten",   significado: "comer",    nivel: 1 },
+  { base: "see",   participio: "seen",    significado: "ver",      nivel: 1 },
+  { base: "have",  participio: "had",     significado: "tener",    nivel: 1 },
+  { base: "do",    participio: "done",    significado: "hacer",    nivel: 1 },
+
+  // ---- NIVEL 2 ----
+  { base: "write", participio: "written", significado: "escribir", nivel: 2 },
+  { base: "speak", participio: "spoken",  significado: "hablar",   nivel: 2 },
+  { base: "take",  participio: "taken",   significado: "tomar",    nivel: 2 },
+  { base: "give",  participio: "given",   significado: "dar",      nivel: 2 },
+  { base: "break", participio: "broken",  significado: "romper",   nivel: 2 },
+
+  // ---- NIVEL 3 ----
+  { base: "begin",   participio: "begun",     significado: "comenzar", nivel: 3 },
+  { base: "choose",  participio: "chosen",    significado: "elegir",   nivel: 3 },
+  { base: "drive",   participio: "driven",    significado: "conducir",nivel: 3 },
+  { base: "forget",  participio: "forgotten", significado: "olvidar", nivel: 3 },
+  { base: "steal",   participio: "stolen",    significado: "robar",  nivel: 3 },
+];
+
+/* Config general — también editable */
+const NIVELES = [1, 2, 3];
+const XP_POR_ACIERTO = 10;
+const XP_MINIMA_POR_NIVEL = 30; // de 50 posibles (5 preguntas x 10xp) -> exige 3/5 correctas
+const VIDAS_INICIALES = 3;
+
+const MENSAJES_OK = [
+  "Nice job! 🎉", "You're on fire! 🔥", "Perfect! ⭐", "Great work! 💪",
+  "Awesome! 🚀", "You got it! ✅", "Super! 🌟"
+];
+const MENSAJES_BAD = [
+  "Almost! Keep going 💛", "No problem, try again 🙂", "Good try! 👍",
+  "Learning time! 📘", "So close! ✨"
+];
+
+/* =====================================================================
+   ESTADO DEL JUEGO
+===================================================================== */
+let state = {
+  nivelIndex: 0,        // índice sobre NIVELES
+  xp: 0,
+  vidas: VIDAS_INICIALES,
+  streak: 0,
+  maxStreak: 0,
+  preguntasNivel: [],
+  qIndex: 0,
+  xpEnNivel: 0,
+  erroresEnNivel: 0,
+  fallados: new Set(),
+  badges: new Set(),
+};
+
+/* =====================================================================
+   REFERENCIAS DOM
+===================================================================== */
+const screens = {
+  start: document.getElementById('screen-start'),
+  game: document.getElementById('screen-game'),
+  levelend: document.getElementById('screen-levelend'),
+  final: document.getElementById('screen-final'),
+};
+const livesDisplay = document.getElementById('livesDisplay');
+const planetPath = document.getElementById('planetPath');
+const xpFill = document.getElementById('xpFill');
+const xpText = document.getElementById('xpText');
+const streakBadge = document.getElementById('streakBadge');
+
+const levelLabel = document.getElementById('levelLabel');
+const qCounter = document.getElementById('qCounter');
+const verbBase = document.getElementById('verbBase');
+const verbMeaning = document.getElementById('verbMeaning');
+const answerZone = document.getElementById('answerZone');
+const feedback = document.getElementById('feedback');
+
+function showScreen(name){
+  Object.values(screens).forEach(s => s.classList.remove('visible'));
+  screens[name].classList.add('visible');
+}
+
+/* =====================================================================
+   UTILIDADES
+===================================================================== */
+function shuffle(arr){
+  const a = [...arr];
+  for(let i = a.length - 1; i > 0; i--){
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+function randMsg(arr){ return arr[Math.floor(Math.random() * arr.length)]; }
+function xpMaxPosibleNivel(){ return VERBOS.filter(v => v.nivel === NIVELES[state.nivelIndex]).length * XP_POR_ACIERTO; }
+
+function renderLives(){
+  livesDisplay.innerHTML = '';
+  for(let i = 0; i < VIDAS_INICIALES; i++){
+    const span = document.createElement('span');
+    span.className = 'life' + (i >= state.vidas ? ' lost' : '');
+    span.textContent = '❤️';
+    livesDisplay.appendChild(span);
+  }
+}
+
+function renderPlanets(){
+  planetPath.innerHTML = '';
+  NIVELES.forEach((n, i) => {
+    if(i > 0){
+      const line = document.createElement('div');
+      line.className = 'planet-line' + (i <= state.nivelIndex ? ' filled' : '');
+      planetPath.appendChild(line);
+    }
+    const p = document.createElement('div');
+    let cls = 'planet';
+    if(i < state.nivelIndex) cls += ' done';
+    else if(i === state.nivelIndex) cls += ' active';
+    p.className = cls;
+    p.textContent = i < state.nivelIndex ? '✅' : (i === 0 ? '🌍' : i === 1 ? '🪐' : '🌙');
+    planetPath.appendChild(p);
+  });
+}
+
+function renderXp(){
+  const max = xpMaxPosibleNivel();
+  const pct = Math.min(100, Math.round((state.xpEnNivel / max) * 100));
+  xpFill.style.width = pct + '%';
+  xpText.textContent = state.xp;
+}
+
+function renderStreak(){
+  if(state.streak >= 2){
+    streakBadge.style.visibility = 'visible';
+    streakBadge.textContent = `🔥 Racha: ${state.streak}`;
+  } else {
+    streakBadge.style.visibility = 'hidden';
+  }
+}
+
+function unlockBadge(id, label){
+  if(state.badges.has(id)) return null;
+  state.badges.add(id);
+  return label;
+}
+
+/* =====================================================================
+   FLUJO DE JUEGO
+===================================================================== */
+document.getElementById('btnStart').addEventListener('click', () => {
+  resetAll();
+  startLevel();
+});
+document.getElementById('btnNextLevel').addEventListener('click', () => {
+  state.nivelIndex++;
+  if(state.nivelIndex >= NIVELES.length){
+    showFinal(true);
+  } else {
+    startLevel();
+  }
+});
+document.getElementById('btnRestart').addEventListener('click', () => {
+  resetAll();
+  startLevel();
+});
+
+function resetAll(){
+  state = {
+    nivelIndex: 0, xp: 0, vidas: VIDAS_INICIALES, streak: 0, maxStreak: 0,
+    preguntasNivel: [], qIndex: 0, xpEnNivel: 0, erroresEnNivel: 0,
+    fallados: new Set(), badges: new Set(),
+  };
+}
+
+function startLevel(){
+  const nivelActual = NIVELES[state.nivelIndex];
+  state.preguntasNivel = shuffle(VERBOS.filter(v => v.nivel === nivelActual));
+  state.qIndex = 0;
+  state.xpEnNivel = 0;
+  state.erroresEnNivel = 0;
+  renderLives();
+  renderPlanets();
+  renderXp();
+  renderStreak();
+  showScreen('game');
+  loadQuestion();
+}
+
+function loadQuestion(){
+  feedback.className = 'feedback';
+  feedback.textContent = '';
+  const verbo = state.preguntasNivel[state.qIndex];
+  levelLabel.textContent = `Nivel ${state.nivelIndex + 1}`;
+  qCounter.textContent = `Pregunta ${state.qIndex + 1}/${state.preguntasNivel.length}`;
+  verbBase.textContent = verbo.base;
+  verbMeaning.textContent = `(${verbo.significado})`;
+
+  // Alterna tipo de actividad: preguntas 0 y 3 -> opción múltiple; resto -> escritura libre
+  const esOpcionMultiple = (state.qIndex === 0 || state.qIndex === 3);
+  answerZone.innerHTML = '';
+
+  if(esOpcionMultiple){
+    const distractores = shuffle(VERBOS.filter(v => v.participio !== verbo.participio))
+      .slice(0, 2)
+      .map(v => v.participio);
+    const opciones = shuffle([verbo.participio, ...distractores]);
+
+    const wrap = document.createElement('div');
+    wrap.className = 'options';
+    opciones.forEach(op => {
+      const btn = document.createElement('button');
+      btn.className = 'option-btn';
+      btn.textContent = op;
+      btn.addEventListener('click', () => handleAnswer(op, verbo, btn, wrap));
+      wrap.appendChild(btn);
+    });
+    answerZone.appendChild(wrap);
+  } else {
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.placeholder = 'Escribe el participio pasado...';
+    input.autocomplete = 'off';
+    input.autocapitalize = 'off';
+    const btn = document.createElement('button');
+    btn.className = 'btn';
+    btn.style.width = '100%';
+    btn.textContent = 'Comprobar ✅';
+    btn.addEventListener('click', () => handleAnswer(input.value, verbo, btn, null, input));
+    input.addEventListener('keydown', e => {
+      if(e.key === 'Enter'){ e.preventDefault(); handleAnswer(input.value, verbo, btn, null, input); }
+    });
+    answerZone.appendChild(input);
+    answerZone.appendChild(btn);
+    setTimeout(() => input.focus(), 50);
+  }
+}
+
+function handleAnswer(respuesta, verbo, btnClicked, optionsWrap, inputEl){
+  // evita doble envío
+  if(answerZone.dataset.locked === '1') return;
+  answerZone.dataset.locked = '1';
+
+  const limpio = (respuesta || '').trim().toLowerCase();
+  const correcto = limpio === verbo.participio.toLowerCase();
+
+  if(optionsWrap){
+    [...optionsWrap.children].forEach(b => {
+      b.disabled = true;
+      if(b.textContent.toLowerCase() === verbo.participio.toLowerCase()) b.classList.add('correct');
+      else if(b === btnClicked && !correcto) b.classList.add('wrong');
+    });
+  } else if(inputEl){
+    inputEl.disabled = true;
+    btnClicked.disabled = true;
+  }
+
+  if(correcto){
+    state.xp += XP_POR_ACIERTO;
+    state.xpEnNivel += XP_POR_ACIERTO;
+    state.streak++;
+    state.maxStreak = Math.max(state.maxStreak, state.streak);
+    feedback.className = 'feedback show ok pop';
+    feedback.textContent = `${randMsg(MENSAJES_OK)}  "${verbo.base}" → "${verbo.participio}"`;
+  } else {
+    state.erroresEnNivel++;
+    state.streak = 0;
+    state.vidas = Math.max(0, state.vidas - 1);
+    state.fallados.add(`${verbo.base} → ${verbo.participio} (${verbo.significado})`);
+    feedback.className = 'feedback show bad shake';
+    feedback.textContent = `${randMsg(MENSAJES_BAD)}  Respuesta correcta: "${verbo.participio}"`;
+  }
+
+  renderLives();
+  renderXp();
+  renderStreak();
+
+  setTimeout(() => {
+    answerZone.dataset.locked = '0';
+    if(state.vidas <= 0){
+      showFinal(false);
+      return;
+    }
+    state.qIndex++;
+    if(state.qIndex >= state.preguntasNivel.length){
+      finishLevel();
+    } else {
+      loadQuestion();
+    }
+  }, 1400);
+}
+
+function finishLevel(){
+  const nuevasInsignias = [];
+  if(state.erroresEnNivel === 0){
+    const b = unlockBadge('perfect-' + state.nivelIndex, '🌟 Nivel sin errores');
+    if(b) nuevasInsignias.push(b);
+  }
+  if(state.maxStreak >= 3){
+    const b = unlockBadge('streak3', '🔥 Racha de 3');
+    if(b) nuevasInsignias.push(b);
+  }
+  if(state.maxStreak >= 5){
+    const b = unlockBadge('streak5', '🔥🔥 Racha de 5');
+    if(b) nuevasInsignias.push(b);
+  }
+
+  const superoNivel = state.xpEnNivel >= XP_MINIMA_POR_NIVEL;
+
+  if(superoNivel){
+    const b = unlockBadge('level-' + state.nivelIndex, `🏅 Nivel ${state.nivelIndex + 1} completado`);
+    if(b) nuevasInsignias.push(b);
+
+    document.getElementById('levelEndEmoji').textContent = '🎉';
+    document.getElementById('levelEndTitle').textContent = '¡Nivel superado!';
+    document.getElementById('levelEndText').textContent =
+      `Conseguiste ${state.xpEnNivel} XP en este nivel. ¡Sigamos al siguiente planeta! 🚀`;
+    document.getElementById('btnNextLevel').textContent =
+      (state.nivelIndex + 1 >= NIVELES.length) ? 'Ver resumen final 🏁' : 'Continuar ▶';
+  } else {
+    document.getElementById('levelEndEmoji').textContent = '💪';
+    document.getElementById('levelEndTitle').textContent = 'Casi lo logras';
+    document.getElementById('levelEndText').textContent =
+      `Necesitas al menos ${XP_MINIMA_POR_NIVEL} XP para avanzar (conseguiste ${state.xpEnNivel}). ¡Vamos a intentarlo de nuevo!`;
+    document.getElementById('btnNextLevel').textContent = 'Reintentar nivel 🔁';
+  }
+
+  const badgesWrap = document.getElementById('levelEndBadges');
+  badgesWrap.innerHTML = '';
+  nuevasInsignias.forEach(txt => {
+    const chip = document.createElement('span');
+    chip.className = 'badge-chip';
+    chip.textContent = txt;
+    badgesWrap.appendChild(chip);
+  });
+
+  // si no superó el nivel, el botón "continuar" debe reintentar el MISMO nivel
+  const btnNext = document.getElementById('btnNextLevel');
+  btnNext.onclick = () => {
+    if(superoNivel){
+      state.nivelIndex++;
+      if(state.nivelIndex >= NIVELES.length){ showFinal(true); }
+      else { startLevel(); }
+    } else {
+      startLevel();
+    }
+  };
+
+  showScreen('levelend');
+}
+
+function showFinal(completo){
+  document.getElementById('finalTitle').textContent = completo
+    ? '¡Aventura completada! 🏆'
+    : 'Fin de la partida 🌠';
+  document.getElementById('finalXp').textContent = state.xp;
+  document.getElementById('finalLevel').textContent = `${state.nivelIndex + 1}/${NIVELES.length}`;
+
+  const badgesWrap = document.getElementById('finalBadges');
+  badgesWrap.innerHTML = '';
+  if(state.badges.size === 0){
+    const chip = document.createElement('span');
+    chip.className = 'badge-chip';
+    chip.textContent = 'Aún sin insignias — ¡vuelve a intentarlo!';
+    badgesWrap.appendChild(chip);
+  } else {
+    [...state.badges].forEach(id => {
+      // recreamos las etiquetas visibles a partir del id (fallback simple)
+      const labels = {
+        'perfect-0': '🌟 Nivel 1 sin errores', 'perfect-1': '🌟 Nivel 2 sin errores', 'perfect-2': '🌟 Nivel 3 sin errores',
+        'streak3': '🔥 Racha de 3', 'streak5': '🔥🔥 Racha de 5',
+        'level-0': '🏅 Nivel 1 completado', 'level-1': '🏅 Nivel 2 completado', 'level-2': '🏅 Nivel 3 completado',
+      };
+      const chip = document.createElement('span');
+      chip.className = 'badge-chip';
+      chip.textContent = labels[id] || id;
+      badgesWrap.appendChild(chip);
+    });
+  }
+
+  const reviewList = document.getElementById('reviewList');
+  const reviewWrap = document.getElementById('reviewWrap');
+  reviewList.innerHTML = '';
+  if(state.fallados.size === 0){
+    reviewWrap.style.display = 'none';
+  } else {
+    reviewWrap.style.display = 'block';
+    [...state.fallados].forEach(txt => {
+      const div = document.createElement('div');
+      div.textContent = txt;
+      reviewList.appendChild(div);
+    });
+  }
+
+  showScreen('final');
+}
+</script>
+</body>
+</html>
